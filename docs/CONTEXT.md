@@ -53,7 +53,7 @@ E:\Github\asset-management\
 │   │   └── versions/
 │   │       ├── 001_initial.py        # Initial migration (all tables)
 │   │       └── 002_planned_assets.py # Migration: planned_assets table
-│   ├── .env                          # DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5436/sankyu_assets
+│   ├── .env                          # DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5437/sankyu_assets
 │   ├── alembic.ini
 │   ├── requirements.txt
 │   └── start.bat                     # Backend-only startup script
@@ -83,15 +83,15 @@ E:\Github\asset-management\
 │       │                             # fetchJobs, downloadForecastExcel
 │       ├── types/index.ts            # TypeScript interfaces
 │       └── utils/format.ts           # formatIDR/formatNumber — accept string|number
-├── docker-compose.yml                # PostgreSQL only (container_name: asset-depre-db-1, port 5436)
+├── docker-compose.yml                # PostgreSQL only (container_name: asset-depre-db-1, port 5437)
 ├── start.bat                         # One-click startup: Docker DB + Backend + Frontend
 ├── start-no-docker.bat               # One-click startup tanpa Docker (PostgreSQL native)
 ├── docs/
 │   ├── CONTEXT.md                    # File ini
-│   ├── DEPLOY.md                     # Panduan deploy Windows 11 (Docker, port 5436)
+│   ├── DEPLOY.md                     # Panduan deploy Windows 11 (Docker, port 5437)
 │   ├── DEPLOY-NATIVE.md              # Panduan deploy Windows 11 (PostgreSQL native, port 5432)
 │   └── POSTGRES-CONFIG.md           # Instruksi ganti port/username/password/database
-├── frontend/.env                     # VITE_API_URL=http://localhost:8000/api (default)
+├── frontend/.env                     # VITE_API_URL=http://localhost:8010/api (default)
 ├── Est-Depreciation_Calculation_for_2026_.xlsx  # File lama (header row 23-24, has Category col)
 └── Fixed Asset_202606.xlsx           # File baru (header row 7-8, no Category col)
 ```
@@ -128,7 +128,7 @@ E:\Github\asset-management\
 ### Infrastructure
 | Component | Detail |
 |-----------|--------|
-| PostgreSQL | 16 via Docker, port **5436** (host) → 5432 (container) |
+| PostgreSQL | 16 via Docker, port **5437** (host) → 5432 (container) |
 | Container name | `asset-depre-db-1` |
 | DB name | `sankyu_assets` |
 | DB user/pass | `sankyu` / `sankyu123` |
@@ -151,7 +151,7 @@ docker compose up -d db
 ```bash
 cd E:\Github\asset-management\backend
 & ".\venv\Scripts\activate.ps1"
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8010
 ```
 
 **Frontend:**
@@ -164,8 +164,8 @@ serve -s dist -l 3100
 
 **Access:**
 - Frontend: http://localhost:3100 (serve) atau http://localhost:5173 (dev)
-- API: http://localhost:8000
-- Swagger docs: http://localhost:8000/docs
+- API: http://localhost:8010
+- Swagger docs: http://localhost:8010/docs
 
 ### First-time Setup (DB kosong)
 ```bash
@@ -451,9 +451,9 @@ Styling: bold headers, fill colors, auto column width, freeze row 1, number form
 - 5432: `ngopicode-postgres`
 - 5434: `app-karyawan-postgres`
 - 5435: `kokarsi-postgres`
-- **5436: `asset-depre-db-1`** ← project ini (Docker)
+- **5437: `asset-depre-db-1`** ← project ini (Docker)
 - **5432: PostgreSQL native** ← jika deploy tanpa Docker
-- 8000: FastAPI backend
+- 8010: FastAPI backend
 - 3100: serve (production frontend)
 - 5173: Vite dev server
 
@@ -541,7 +541,7 @@ E:\Github\asset-management\
 │   │       └── excel_importer_v2.py  # Active importer (auto-detect format)
 │   ├── alembic/
 │   │   └── versions/001_initial.py
-│   ├── .env                          # DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5436/sankyu_assets
+│   ├── .env                          # DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5437/sankyu_assets
 │   ├── alembic.ini
 │   ├── requirements.txt
 │   └── start.bat
@@ -561,7 +561,7 @@ E:\Github\asset-management\
 │       │   ├── Acquisitions.tsx      # Acquisition/disposal CRUD
 │       │   └── ImportExcel.tsx       # Drag & drop XLSX upload
 │       ├── services/
-│       │   ├── api.ts                # axios instance — baseURL dari VITE_API_URL env var (fallback localhost:8000/api)
+│       │   ├── api.ts                # axios instance — baseURL dari VITE_API_URL env var (fallback localhost:8010/api)
 │       │   └── assets.ts             # All API service functions incl. fetchForecast* functions
 │       ├── types/index.ts            # TypeScript interfaces
 │       └── utils/format.ts           # formatIDR/formatNumber — accept string|number (FastAPI Decimal → string fix)
@@ -605,7 +605,7 @@ E:\Github\asset-management\
 ### Infrastructure
 | Component | Detail |
 |-----------|--------|
-| PostgreSQL | 16 via Docker, port **5436** (host) → 5432 (container) |
+| PostgreSQL | 16 via Docker, port **5437** (host) → 5432 (container) |
 | Container name | `asset-depre-db-1` |
 | DB name | `sankyu_assets` |
 | DB user/pass | `sankyu` / `sankyu123` |
@@ -627,10 +627,10 @@ docker ps --filter "name=asset-depre"
 ```bash
 cd E:\Github\asset-management\backend
 & "E:\Github\asset-management\backend\venv\Scripts\activate.ps1"
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8010
 ```
-- API: http://localhost:8000
-- Swagger docs: http://localhost:8000/docs
+- API: http://localhost:8010
+- Swagger docs: http://localhost:8010/docs
 
 ### Frontend
 ```bash
@@ -868,8 +868,8 @@ Styling: bold headers, fill colors, auto column width, freeze row 1, number form
 - 5432: `ngopicode-postgres`
 - 5434: `app-karyawan-postgres`
 - 5435: `kokarsi-postgres`
-- **5436: `asset-depre-db-1`** ← this project
-- 8000: FastAPI backend
+- **5437: `asset-depre-db-1`** ← this project
+- 8010: FastAPI backend
 - 5173: Vite frontend
 
 ---

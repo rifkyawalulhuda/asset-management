@@ -1,3 +1,5 @@
+name: asset-depre
+
 services:
   db:
     image: postgres:16
@@ -7,7 +9,7 @@ services:
       POSTGRES_USER: sankyu
       POSTGRES_PASSWORD: sankyu123
     ports:
-      - "5436:5432"
+      - "5437:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped

@@ -400,11 +400,7 @@ def parse_fa_sheet(ws, year_ref: int):
     parsed: dict[str, tuple[dict, list]] = {}
 
     for row in ws.iter_rows(min_row=data_start_row, values_only=True):
-        # Row must start with a numeric No.
-        no_col = col_map.get('no', 0)
-        if no_col >= len(row):
-            continue
-        if row[no_col] is None or not isinstance(row[no_col], (int, float)):
+        if all(v is None for v in row):
             continue
 
         def get(field, default=None):
@@ -417,6 +413,10 @@ def parse_fa_sheet(ws, year_ref: int):
         if not asset_no or asset_no == '-':
             asset_no = None
 
+        # The AX number is the only column that identifies a row. The No. column
+        # is a formula in the live workbook and evaluates to #REF! for every row
+        # after an inserted row — using it as a guard silently dropped 626 of
+        # 1022 rows and made the preview propose deactivating all of them.
         ax_no = to_str(get('fixed_asset_number_ax'))
         if not ax_no or ax_no == '-':
             ax_no = None

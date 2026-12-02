@@ -1,0 +1,32 @@
+{
+  "records": {
+    "opencode:dd6906d9d1b7b1f339efa7ad9055e038af09d9a4f00350704927f903e29fdb94:ses_dcb201117ffe3tqMumHWmYCqz6": {
+      "host": "opencode",
+      "cwd": "E:\\Github\\asset-management",
+      "sessionId": "ses_dcb201117ffe3tqMumHWmYCqz6",
+      "promptHash": "076c7ffe403309ebc691f30b13da235c66ade0ece52c67577be20d82c98391e3",
+      "routedSignature": "4261bcac0d01331dcb1713f7ef73a6c7e68d34116d9728f20248106876586631"
+    },
+    "opencode:dd6906d9d1b7b1f339efa7ad9055e038af09d9a4f00350704927f903e29fdb94:ses_dcaf9c2fbffeZbmIoM6oIthPVP": {
+      "host": "opencode",
+      "cwd": "E:\\Github\\asset-management",
+      "sessionId": "ses_dcaf9c2fbffeZbmIoM6oIthPVP",
+      "promptHash": "7776f2aa1384f1c14d6f262d05698cee3c477310225fd2938f13a40281d7b66b",
+      "routedSignature": "4261bcac0d01331dcb1713f7ef73a6c7e68d34116d9728f20248106876586631"
+    },
+    "opencode:dd6906d9d1b7b1f339efa7ad9055e038af09d9a4f00350704927f903e29fdb94:ses_dcae6c6a2ffeJuy3YB7KAIQSSx": {
+      "host": "opencode",
+      "cwd": "E:\\Github\\asset-management",
+      "sessionId": "ses_dcae6c6a2ffeJuy3YB7KAIQSSx",
+      "promptHash": "9982d4000cfcad161442cec70284d6dd009aca320eb84b5091c3fd8863eae55a",
+      "routedSignature": "4261bcac0d01331dcb1713f7ef73a6c7e68d34116d9728f20248106876586631"
+    },
+    "opencode:dd6906d9d1b7b1f339efa7ad9055e038af09d9a4f00350704927f903e29fdb94:ses_dcae6a468ffehNcwPuGaCeElyi": {
+      "host": "opencode",
+      "cwd": "E:\\Github\\asset-management",
+      "sessionId": "ses_dcae6a468ffehNcwPuGaCeElyi",
+      "promptHash": "1a3e9f2c63140e2b9a61415dc3aa7d234f4e3bc30888f5fa5426be136ce467de",
+      "routedSignature": "4261bcac0d01331dcb1713f7ef73a6c7e68d34116d9728f20248106876586631"
+    }
+  }
+}

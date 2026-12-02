@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-const defaultBaseURL = `${window.location.protocol}//${window.location.hostname}:8000/api`
+const defaultBaseURL = `${window.location.protocol}//${window.location.hostname}:8010/api`
 const configuredBaseURL = (import.meta.env.VITE_API_URL ?? '').trim()
 
 const api = axios.create({

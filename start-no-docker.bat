@@ -31,8 +31,8 @@ echo.
 :: ── Step 1: Start Backend ───────────────────────────────────────────────────
 :: Panggil python milik venv secara langsung. Jangan bergantung pada perintah
 :: "uvicorn" di PATH - itulah sumber error di server.
-echo [1/2] Starting Backend (FastAPI port 8000)...
-start "Asset Backend" /D "%BACKEND%" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+echo [1/2] Starting Backend (FastAPI port 8010)...
+start "Asset Backend" /D "%BACKEND%" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8010"
 
 where curl >nul 2>&1
 if errorlevel 1 (
@@ -44,14 +44,14 @@ if errorlevel 1 (
 set /a tries=0
 :wait_backend
 set /a tries+=1
-curl -s -o nul -m 2 http://127.0.0.1:8000/docs
+curl -s -o nul -m 2 http://127.0.0.1:8010/docs
 if not errorlevel 1 goto :backend_up
 if %tries% geq 30 goto :backend_timeout
 timeout /t 2 /nobreak >nul
 goto :wait_backend
 
 :backend_up
-echo   OK: Backend merespons di http://127.0.0.1:8000
+echo   OK: Backend merespons di http://127.0.0.1:8010
 goto :backend_skip
 
 :backend_timeout
@@ -113,8 +113,8 @@ echo ================================================
 echo   Semua service sudah berjalan!
 echo.
 echo   Frontend  : http://localhost:3100
-echo   Backend   : http://localhost:8000
-echo   API Docs  : http://localhost:8000/docs
+echo   Backend   : http://localhost:8010
+echo   API Docs  : http://localhost:8010/docs
 echo.
 echo   Catatan: Pastikan PostgreSQL native sudah
 echo   berjalan sebelum membuka aplikasi.

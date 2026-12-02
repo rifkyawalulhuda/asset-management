@@ -109,7 +109,7 @@ if exist "%BACKEND%\.env" (
         echo       Rename menjadi ".env" ^(tanpa .txt^).
     )
     echo       Backend akan memakai default localhost:5432, yang cocok untuk
-    echo       PostgreSQL native. ^(Mode Docker memakai port 5436.^)
+    echo       PostgreSQL native. ^(Mode Docker memakai port 5437.^)
     echo       Buat file tersebut berisi baris:
     echo         DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5432/sankyu_assets
     echo       ^(postgresql+psycopg:// juga diterima^)

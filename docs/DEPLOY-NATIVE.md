@@ -113,7 +113,7 @@ Edit file `C:\Apps\asset-management\backend\.env`:
 DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5432/sankyu_assets
 ```
 
-> Perhatikan: port **5432** (native), bukan 5436 (Docker).
+> Perhatikan: port **5432** (native), bukan 5437 (Docker).
 
 Verifikasi instalasi:
 
@@ -185,10 +185,10 @@ Buat file `C:\Apps\asset-management\frontend\.env.local`:
 
 ```
 # Jika hanya diakses dari mesin ini sendiri:
-VITE_API_URL=http://localhost:8000/api
+VITE_API_URL=http://localhost:8010/api
 
 # Jika diakses dari PC lain di jaringan (ganti dengan IP mesin ini):
-VITE_API_URL=http://192.168.1.XXX:8000/api
+VITE_API_URL=http://192.168.1.XXX:8010/api
 ```
 
 > Cari IP mesin dengan menjalankan `ipconfig` di Command Prompt,
@@ -231,8 +231,8 @@ C:\Apps\asset-management\start-no-docker.bat
 | Service | URL |
 |---------|-----|
 | **Aplikasi (Frontend)** | http://localhost:3100 |
-| Backend API | http://localhost:8000 |
-| API Documentation | http://localhost:8000/docs |
+| Backend API | http://localhost:8010 |
+| API Documentation | http://localhost:8010/docs |
 
 Jika diakses dari PC lain di jaringan, ganti `localhost` dengan IP mesin ini.
 Contoh: `http://192.168.1.100:3100`
@@ -248,7 +248,7 @@ Buka **PowerShell as Administrator**:
 netsh advfirewall firewall add rule name="Asset App Frontend" dir=in action=allow protocol=TCP localport=3100
 
 # Izinkan port Backend
-netsh advfirewall firewall add rule name="Asset App Backend" dir=in action=allow protocol=TCP localport=8000
+netsh advfirewall firewall add rule name="Asset App Backend" dir=in action=allow protocol=TCP localport=8010
 ```
 
 ---
@@ -325,8 +325,8 @@ alembic upgrade head
 
 | Aspek | Docker (`start.bat`) | Native (`start-no-docker.bat`) |
 |-------|---------------------|-------------------------------|
-| PostgreSQL port | 5436 | 5432 |
-| `backend/.env` | `...@localhost:5436/...` | `...@localhost:5432/...` |
+| PostgreSQL port | 5437 | 5432 |
+| `backend/.env` | `...@localhost:5437/...` | `...@localhost:5432/...` |
 | Script startup | `start.bat` | `start-no-docker.bat` |
 | Butuh Docker Desktop | Ya | Tidak |
 | Auto-start DB | Via Docker restart policy | Via Windows Service |

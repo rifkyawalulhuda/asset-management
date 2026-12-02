@@ -152,7 +152,20 @@ def diff_plan(db: Session, plan: Plan) -> Dict[str, Any]:
         "warnings": [],
     }
 
+    # Assets left alone because the workbook does not cover their group at all.
+    uncovered = 0
+
     for section in plan.assets:
+        # A sheet that parsed to nothing must never be read as "this year has no
+        # assets". That is how a mis-detected header, or a guard column that
+        # changed shape, silently deactivates an entire year.
+        if not section.rows:
+            summary["warnings"].append(
+                f"{section.sheet}: no asset rows could be read, so nothing was "
+                f"deactivated for {section.year_ref}."
+            )
+            continue
+
         existing = (
             db.query(FixedAsset)
             .filter(FixedAsset.year_ref == section.year_ref)
@@ -192,10 +205,24 @@ def diff_plan(db: Session, plan: Plan) -> Dict[str, Any]:
 
         # Only assets that carry a number can be proven absent; a row without one
         # is left untouched rather than guessed at.
+        #
+        # The workbook covers some asset groups and not others: FA_2026 has no
+        # Land and no Construction in Process rows at all. Concluding "disposed"
+        # from a group the file never mentions retired every land parcel on each
+        # import, so only a group actually represented in the file can be read as
+        # absent from it.
+        covered_groups = {
+            data.get("group_name")
+            for data, _months in section.rows.values()
+            if data.get("group_name")
+        }
         for asset in existing:
             if not asset.is_active or not asset.fixed_asset_number_ax:
                 continue
             if asset.fixed_asset_number_ax in section.rows:
+                continue
+            if not asset.group_name or asset.group_name not in covered_groups:
+                uncovered += 1
                 continue
             summary["assets"]["deactivated"] += 1
             if len(summary["deactivate_samples"]) < 50:
@@ -237,6 +264,11 @@ def diff_plan(db: Session, plan: Plan) -> Dict[str, Any]:
         summary["warnings"].append(
             f"{summary['assets']['deactivated']} asset(s) are in the database but not in this file and "
             "will be marked inactive (they leave every report, but the rows are kept)."
+        )
+    if uncovered:
+        summary["warnings"].append(
+            f"{uncovered} asset(s) were left active because this file does not cover their group "
+            "(for example Land or Construction in Process)."
         )
     if summary["assets"]["created"] > 50:
         summary["warnings"].append(
@@ -296,6 +328,10 @@ def apply_plan(db: Session, plan: Plan, summary: Dict[str, Any], elapsed_ms: int
     total_deactivated = 0
 
     for section in plan.assets:
+        # Same guard as the preview: an unreadable sheet must not wipe the year.
+        if not section.rows:
+            continue
+
         existing = {
             asset.fixed_asset_number_ax: asset
             for asset in db.query(FixedAsset).filter(FixedAsset.year_ref == section.year_ref)
@@ -329,10 +365,18 @@ def apply_plan(db: Session, plan: Plan, summary: Dict[str, Any], elapsed_ms: int
             touched_by_ax[ax_no] = asset
 
         deactivated = 0
+        covered_groups = {
+            data.get("group_name")
+            for data, _months in section.rows.values()
+            if data.get("group_name")
+        }
         for ax_no, asset in existing.items():
             if not asset.is_active:
                 continue
             if ax_no in section.rows:
+                continue
+            # A group the workbook does not cover is not evidence of disposal.
+            if not asset.group_name or asset.group_name not in covered_groups:
                 continue
             asset.is_active = False
             deactivated += 1

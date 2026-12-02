@@ -24,7 +24,7 @@ Untuk **deploy native** (tanpa Docker), `docker-compose.yml` dan `start.bat` tid
 | Parameter | Nilai Default (Docker) | Nilai Default (Native) |
 |-----------|----------------------|----------------------|
 | Host | `localhost` | `localhost` |
-| Port | `5436` | `5432` |
+| Port | `5437` | `5432` |
 | Username | `sankyu` | `sankyu` |
 | Password | `sankyu123` | `sankyu123` |
 | Database | `sankyu_assets` | `sankyu_assets` |
@@ -94,7 +94,7 @@ Kemudian update konfigurasi port di PostgreSQL native:
 
 **1. `backend/.env`**
 ```
-DATABASE_URL=postgresql://USERNAME_BARU:sankyu123@localhost:5436/sankyu_assets
+DATABASE_URL=postgresql://USERNAME_BARU:sankyu123@localhost:5437/sankyu_assets
 ```
 
 **2. `docker-compose.yml`**
@@ -143,7 +143,7 @@ GRANT ALL PRIVILEGES ON DATABASE sankyu_assets TO username_baru;
 
 **1. `backend/.env`**
 ```
-DATABASE_URL=postgresql://sankyu:PASSWORD_BARU@localhost:5436/sankyu_assets
+DATABASE_URL=postgresql://sankyu:PASSWORD_BARU@localhost:5437/sankyu_assets
 ```
 
 **2. `docker-compose.yml`**
@@ -185,7 +185,7 @@ ALTER USER sankyu WITH PASSWORD 'PASSWORD_BARU';
 
 **1. `backend/.env`**
 ```
-DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5436/NAMA_DB_BARU
+DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5437/NAMA_DB_BARU
 ```
 
 **2. `docker-compose.yml`**

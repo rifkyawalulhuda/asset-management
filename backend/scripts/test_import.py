@@ -98,7 +98,7 @@ def make_workbook(rows, sheet="FA_2026"):
         period = row.get("period", 60)
         monthly = row["price"] / period
         values = [""] * (COL_MONTHLY_JAN + 12)
-        values[0] = index
+        values[0] = row.get("no", index)
         values[1] = "JKT"
         values[2] = "AD_HO"
         values[3] = 100 + index
@@ -274,6 +274,81 @@ db.commit()
 assets = {a.fixed_asset_number_ax: a for a in db.query(FixedAsset).all()}
 eq("AAA003 active again", assets["AAA003"].is_active, True)
 eq("category still intact after reactivation", assets["AAA003"].category, "SBY")
+
+print("\nrows whose No. column is broken (#REF!) are still real assets")
+# The source workbook is a live spreadsheet: after an inserted row the No.
+# formula can evaluate to #REF! for a whole block of rows. Keying the parser on
+# the No. column silently dropped 626 of 1022 rows, and the preview then
+# proposed to deactivate every one of them.
+contents_ref = make_workbook([
+    {"ax": "AAA001", "name": "Keep me", "price": 120_000_000},
+    {"ax": "AAA002", "name": "Will be updated", "price": 300_000_000},
+    {"ax": "AAA003", "name": "Will disappear", "price": 60_000_000},
+    {"ax": "AAA004", "name": "Brand new", "price": 90_000_000, "purchase_date": "2025-06-01"},
+]).read()
+wb_ref = openpyxl.load_workbook(io.BytesIO(contents_ref), data_only=True)
+# Every data row loses its number, exactly like the broken workbook.
+for row in wb_ref["FA_2026"].iter_rows(min_row=4, min_col=1, max_col=1):
+    row[0].value = "#REF!"
+plan_ref = build_plan(wb_ref, "ref-broken.xlsx", "2" * 64)
+preview_ref = diff_plan(db, plan_ref)
+eq("all four rows still parsed", len(plan_ref.assets[0].rows), 4)
+eq("no asset is deactivated because of a broken No. column", preview_ref["assets"]["deactivated"], 0)
+
+print("\nan unreadable sheet deactivates nothing")
+empty_wb = make_workbook([{"ax": "AAA001", "name": "Keep me", "price": 120_000_000}])
+empty_wb_obj = openpyxl.load_workbook(io.BytesIO(empty_wb.read()), data_only=True)
+# Strip the header so the sheet parses to zero rows.
+for row in empty_wb_obj["FA_2026"].iter_rows(min_row=1, max_row=3):
+    for cell in row:
+        cell.value = None
+plan_empty = build_plan(empty_wb_obj, "unreadable.xlsx", "3" * 64)
+preview_empty = diff_plan(db, plan_empty)
+eq("no rows parsed", len(plan_empty.assets[0].rows), 0)
+eq("nothing deactivated from an unreadable sheet", preview_empty["assets"]["deactivated"], 0)
+check(
+    "the preview explains why nothing was deactivated",
+    any("no asset rows" in w for w in preview_empty["warnings"]),
+)
+
+print("\na group the workbook does not cover is not evidence of disposal")
+# FA_<year> covers Vehicles/Buildings/... but no Land. Land lives in the same
+# table, so importing the asset sheet used to retire every land parcel.
+db2 = fresh_db()
+land = FixedAsset(
+    fixed_asset_number_ax="LAD000001", asset_no="7-E-002", name="Cilegon Branch",
+    site_location="CLGA", job="AD_HO", group_name="Land", category=None,
+    quantity=1, purchase_price=Decimal("953056622"), depreciation_period_total=0,
+    year_ref=2026,
+)
+vehicle = FixedAsset(
+    fixed_asset_number_ax="AAA001", asset_no="AAA001", name="Keep me",
+    site_location="JKT", job="AD_HO", group_name="Vehicles", category=None,
+    quantity=1, purchase_price=Decimal("120000000"), depreciation_period_total=60,
+    year_ref=2026,
+)
+db2.add_all([land, vehicle])
+db2.commit()
+
+wb_uncovered = openpyxl.load_workbook(
+    io.BytesIO(make_workbook([{"ax": "AAA001", "name": "Keep me", "price": 120_000_000}]).read()),
+    data_only=True,
+)
+plan_uncovered = build_plan(wb_uncovered, "vehicles-only.xlsx", "4" * 64)
+preview_uncovered = diff_plan(db2, plan_uncovered)
+eq("land is not deactivated by an asset-only workbook", preview_uncovered["assets"]["deactivated"], 0)
+check(
+    "the preview says the uncovered group was left alone",
+    any("does not cover their group" in w for w in preview_uncovered["warnings"]),
+)
+apply_plan(db2, plan_uncovered, preview_uncovered)
+db2.commit()
+eq(
+    "land survives the import",
+    db2.query(FixedAsset).filter(FixedAsset.fixed_asset_number_ax == "LAD000001").one().is_active,
+    True,
+)
+db2.close()
 
 print("\nrejecting a workbook with no importable sheet")
 try:

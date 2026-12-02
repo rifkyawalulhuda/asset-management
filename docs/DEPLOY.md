@@ -54,7 +54,7 @@ Output yang diharapkan:
 
 ```
 NAMES              STATUS          PORTS
-asset-depre-db-1   Up X seconds    0.0.0.0:5436->5432/tcp
+asset-depre-db-1   Up X seconds    0.0.0.0:5437->5432/tcp
 ```
 
 ---
@@ -142,10 +142,10 @@ Buat file `C:\Apps\asset-management\frontend\.env.local`:
 
 ```
 # Jika hanya diakses dari mesin ini sendiri:
-VITE_API_URL=http://localhost:8000/api
+VITE_API_URL=http://localhost:8010/api
 
 # Jika diakses dari PC lain di jaringan (ganti dengan IP mesin ini):
-VITE_API_URL=http://192.168.1.XXX:8000/api
+VITE_API_URL=http://192.168.1.XXX:8010/api
 ```
 
 > Cari IP mesin dengan menjalankan `ipconfig` di Command Prompt,
@@ -195,8 +195,8 @@ Akan terbuka 2 window baru (backend & frontend), lalu browser otomatis membuka a
 | Service | URL |
 |---------|-----|
 | **Aplikasi (Frontend)** | http://localhost:3100 |
-| Backend API | http://localhost:8000 |
-| API Documentation | http://localhost:8000/docs |
+| Backend API | http://localhost:8010 |
+| API Documentation | http://localhost:8010/docs |
 
 Jika diakses dari PC lain di jaringan, ganti `localhost` dengan IP mesin ini.
 Contoh: `http://192.168.1.100:3100`
@@ -212,7 +212,7 @@ Buka **PowerShell as Administrator**:
 netsh advfirewall firewall add rule name="Asset App Frontend" dir=in action=allow protocol=TCP localport=3100
 
 # Izinkan port Backend
-netsh advfirewall firewall add rule name="Asset App Backend" dir=in action=allow protocol=TCP localport=8000
+netsh advfirewall firewall add rule name="Asset App Backend" dir=in action=allow protocol=TCP localport=8010
 ```
 
 ---
@@ -235,16 +235,16 @@ netsh advfirewall firewall add rule name="Asset App Backend" dir=in action=allow
 
 ## Troubleshooting
 
-### Port 5436 sudah dipakai
+### Port 5437 sudah dipakai
 
 ```
-Error: Bind for 0.0.0.0:5436 failed: port is already allocated
+Error: Bind for 0.0.0.0:5437 failed: port is already allocated
 ```
 
 Cek proses yang memakai port tersebut:
 
 ```cmd
-netstat -ano | findstr :5436
+netstat -ano | findstr :5437
 ```
 
 Jika ada proses lain, matikan atau ganti port di `docker-compose.yml` dan `backend\.env`.
@@ -271,7 +271,7 @@ docker logs asset-depre-db-1
 Pastikan `backend\.env` berisi:
 
 ```
-DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5436/sankyu_assets
+DATABASE_URL=postgresql://sankyu:sankyu123@localhost:5437/sankyu_assets
 ```
 
 ---

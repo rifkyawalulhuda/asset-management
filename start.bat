@@ -42,20 +42,20 @@ if %errorlevel% neq 0 (
     timeout /t 1 /nobreak >nul
     goto wait_db
 )
-echo   OK: PostgreSQL ready on port 5436.
+echo   OK: PostgreSQL ready on port 5437.
 echo.
 
 :: ── Step 2: Start Backend ─────────────────────────────────────────────────────
 :: venv/ dan .env tidak ikut ter-deploy (masuk .gitignore); pastikan dulu
 :: venv + dependencies ada, dan panggil python venv secara langsung.
-echo [2/3] Starting Backend (FastAPI port 8000)...
+echo [2/3] Starting Backend (FastAPI port 8010)...
 call "%~dp0setup-backend.bat" --quiet
 if %errorlevel% neq 0 (
     echo   ERROR: Environment backend belum siap - lihat pesan di atas.
     pause
     exit /b 1
 )
-start "Asset Backend" /D "%~dp0backend" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+start "Asset Backend" /D "%~dp0backend" cmd /k "venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8010"
 echo   OK: Backend starting...
 echo.
 
@@ -93,9 +93,9 @@ echo ================================================
 echo   Semua service sudah berjalan!
 echo.
 echo   Frontend  : http://localhost:3100
-echo   Backend   : http://localhost:8000
-echo   API Docs  : http://localhost:8000/docs
-echo   Database  : localhost:5436
+echo   Backend   : http://localhost:8010
+echo   API Docs  : http://localhost:8010/docs
+echo   Database  : localhost:5437
 echo ================================================
 echo.
 echo   Tekan Enter untuk membuka browser...
