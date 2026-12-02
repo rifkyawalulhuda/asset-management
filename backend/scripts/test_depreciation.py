@@ -179,7 +179,7 @@ try:
     )
 
     # an edit that only changes a descriptive field
-    update_asset("TEST0004", FixedAssetUpdate(category="WH2", remark="touched"), db)
+    update_asset("TEST0004", FixedAssetUpdate(category="WH2", remark="touched"), db=db)
     db.flush()
 
     eq("category-only save keeps the expense", asset4.dep_expense_current, before[0])
@@ -193,7 +193,7 @@ try:
     eq("the descriptive edit itself landed", asset4.category, "WH2")
 
     # changing the purchase price must recalculate
-    update_asset("TEST0004", FixedAssetUpdate(purchase_price=Decimal("240000000")), db)
+    update_asset("TEST0004", FixedAssetUpdate(purchase_price=Decimal("240000000")), db=db)
     db.flush()
     eq("price change recalculates the monthly amount", asset4.monthly_depreciation, Decimal("4000000"))
     eq("price change recalculates the expense", asset4.dep_expense_current, Decimal("48000000"))

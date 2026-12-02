@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -26,13 +26,17 @@ const withCurrent = (options: string[] | undefined, current: string) => {
 
 export default function AssetForm() {
   const { id } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
+  // The register year of the row being edited, so an AX number that also exists
+  // in another year still resolves to the row the user opened.
+  const yearParam = Number(searchParams.get('year')) || undefined
   const isEdit = Boolean(id)
   const navigate = useNavigate()
   const qc = useQueryClient()
 
   const { data: asset, isPending: loadingAsset } = useQuery({
-    queryKey: ['asset', id],
-    queryFn: () => fetchAsset(id!),
+    queryKey: ['asset', id, yearParam],
+    queryFn: () => fetchAsset(id!, yearParam),
     enabled: isEdit,
   })
 
@@ -63,8 +67,11 @@ export default function AssetForm() {
 
   useEffect(() => {
     if (isEdit || !meta?.years?.length) return
-    reset(current => ({ ...current, year_ref: String(meta.years[0]) }))
-  }, [isEdit, meta, reset])
+    // Adding an asset while viewing a past register should land in that register,
+    // not silently in the newest one.
+    const asked = yearParam && meta.years.includes(yearParam) ? yearParam : meta.years[0]
+    reset(current => ({ ...current, year_ref: String(asked) }))
+  }, [isEdit, meta, reset, yearParam])
 
   // Warn before the tab closes with unsaved edits.
   useEffect(() => {
@@ -93,18 +100,19 @@ export default function AssetForm() {
     onSuccess: data => {
       qc.invalidateQueries({ queryKey: ['assets'] })
       qc.invalidateQueries({ queryKey: ['summary-totals'] })
-      navigate(`/assets/${data.fixed_asset_number_ax || data.id}`)
+      // Land on the register the asset was created in, not the newest one.
+      navigate(`/assets/${data.fixed_asset_number_ax || data.id}?year=${data.year_ref}`)
     },
   })
 
   const updateMut = useMutation({
     mutationFn: ({ key, data }: { key: string; data: Parameters<typeof updateAsset>[1] }) =>
-      updateAsset(key, data),
+      updateAsset(key, data, yearParam),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['assets'] })
       qc.invalidateQueries({ queryKey: ['asset', id] })
       qc.invalidateQueries({ queryKey: ['summary-totals'] })
-      navigate(`/assets/${id}`)
+      navigate(`/assets/${id}${yearParam ? `?year=${yearParam}` : ''}`)
     },
   })
 
@@ -121,7 +129,11 @@ export default function AssetForm() {
 
   const leave = () => {
     if (isDirty && !window.confirm('Discard unsaved changes?')) return
-    navigate(isEdit ? `/assets/${id}` : '/assets')
+    navigate(
+      isEdit
+        ? `/assets/${id}${yearParam ? `?year=${yearParam}` : ''}`
+        : `/assets${yearParam ? `?year_ref=${yearParam}` : ''}`,
+    )
   }
 
   const groupOptions = withCurrent(meta?.groups, values.group_name)

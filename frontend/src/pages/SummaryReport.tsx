@@ -1,9 +1,8 @@
-﻿import { useState, useMemo } from 'react'
+﻿import { useState, useMemo, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { fetchSummaryTotals, fetchSummaryByGroup, fetchSummaryByCategory, fetchSiteLocations, fetchForecastTotals, fetchPlannedAssets, downloadForecastExcel } from '../services/assets'
+import { fetchSummaryYears, fetchSummaryTotals, fetchSummaryByGroup, fetchSummaryByCategory, fetchSiteLocations, fetchForecastTotals, fetchPlannedAssets, downloadForecastExcel } from '../services/assets'
 import api from '../services/api'
-
-const YEARS = [2026, 2025]
 
 const FORECAST_SHEETS = [
   { label: 'Planned Assets', desc: 'Daftar asset yang direncanakan + proyeksi depresiasi per bulan', color: 'bg-orange-50 border-orange-200 text-orange-800' },
@@ -33,7 +32,21 @@ const SHEETS = [
 ]
 
 export default function SummaryReport() {
-  const [year, setYear] = useState(2026)
+  const [searchParams, setSearchParams] = useSearchParams()
+  // The year the user was looking at when they came here, so the export centre
+  // does not silently jump back to the newest register.
+  const askedYear = Number(searchParams.get('year')) || undefined
+  const [pickedYear, setYear] = useState<number | undefined>(askedYear)
+  // Back/Forward across a year change must move the export centre with it.
+  useEffect(() => { setYear(askedYear) }, [askedYear])
+  const { data: registerYears = [] } = useQuery({ queryKey: ['summary-years'], queryFn: fetchSummaryYears, staleTime: 300_000 })
+  const year = pickedYear ?? registerYears[0] ?? 2026
+  const setYearAndUrl = (value: number) => {
+    setYear(value)
+    const next = new URLSearchParams(searchParams)
+    next.set('year', String(value))
+    setSearchParams(next, { replace: true })
+  }
   const [site, setSite] = useState<string | undefined>(undefined)
   const [downloading, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
@@ -153,8 +166,8 @@ export default function SummaryReport() {
             <div className="flex flex-wrap gap-4 items-end">
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Tahun</label>
-                <select value={year} onChange={e => setYear(Number(e.target.value))} className="border border-gray-300 rounded-md px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+                <select value={year} onChange={e => setYearAndUrl(Number(e.target.value))} className="border border-gray-300 rounded-md px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  {(registerYears.length ? registerYears : [year]).map(y => <option key={y} value={y}>{y}</option>)}
                 </select>
               </div>
               <div>

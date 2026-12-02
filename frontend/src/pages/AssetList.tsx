@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { fetchAssets, deleteAsset, fetchJobs, fetchSiteLocations } from '../services/assets'
+import { fetchAssets, deleteAsset, fetchJobs, fetchSiteLocations, fetchSummaryYears } from '../services/assets'
 import { formatDate } from '../utils/format'
 import ColumnFilter from '../components/table/ColumnFilter'
 import ColumnsPanel from '../components/table/ColumnsPanel'
@@ -49,9 +49,10 @@ type GroupBlock = Extract<HeadBlock, { kind: 'group' }>
 const NUM = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 })
 
 const money = (value: number | string | null | undefined) => {
-  if (value == null) return '-'
+  if (value == null || value === '') return '-'
   const num = Number(value)
-  if (!num) return '-'
+  // A real zero is data, not an empty cell: rendering it as "-" hid it.
+  if (!Number.isFinite(num)) return '-'
   return NUM.format(Math.round(num))
 }
 
@@ -293,7 +294,7 @@ function cellContent(
     return (
       <div className="flex items-center justify-center gap-1">
         <Link
-          to={`/assets/${asset.fixed_asset_number_ax || asset.id}/edit`}
+          to={`/assets/${asset.fixed_asset_number_ax || asset.id}/edit?year=${year}`}
           className="rounded px-1 text-[11px] font-medium text-blue-800 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
           Edit
@@ -338,7 +339,7 @@ function cellContent(
   if (def.format === 'name') {
     return (
       <Link
-        to={`/assets/${asset.fixed_asset_number_ax || asset.id}`}
+        to={`/assets/${asset.fixed_asset_number_ax || asset.id}?year=${year}`}
         title={asset.name}
         className="font-medium text-blue-800 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       >
@@ -704,7 +705,9 @@ function readUrlFilters(params: URLSearchParams) {
   const filters: AssetFilters = { page: 1, size: 100 }
 
   const yearRef = Number(params.get('year_ref'))
-  filters.year_ref = Number.isFinite(yearRef) && yearRef > 0 ? yearRef : 2026
+  // Left unset when the URL carries no year: the newest register is the default,
+  // and only the database knows which one that is.
+  if (Number.isFinite(yearRef) && yearRef > 0) filters.year_ref = yearRef
 
   const category = params.get('category')
   if (category) filters.category = category
@@ -734,8 +737,10 @@ function readUrlFilters(params: URLSearchParams) {
 export default function AssetList() {
   const qc = useQueryClient()
   const colRefs = useRef<Record<string, { pane: Pane; el: HTMLTableColElement }>>({})
-  const [searchParams] = useSearchParams()
-  const [urlSeed] = useState(() => readUrlFilters(searchParams))
+  const [searchParams, setSearchParams] = useSearchParams()
+  const queryString = searchParams.toString()
+  const [urlSeed, setUrlSeed] = useState(() => readUrlFilters(searchParams))
+  const lastQuery = useRef(queryString)
 
   const [filters, setFilters] = useState<AssetFilters>(urlSeed.filters)
   const [search, setSearch] = useState('')
@@ -747,27 +752,67 @@ export default function AssetList() {
   const [views, setViews] = useState<SavedView[]>(() => loadViews())
   const [selected, setSelected] = useState<Set<number>>(() => new Set())
 
-  const year = filters.year_ref ?? 2026
+  /* Registers are per year, and a year only exists while its rows do. Reading
+     them from the API keeps a rolled-over year out of the picker. */
+  const { data: registerYears = [], isFetched: yearsFetched } = useQuery({
+    queryKey: ['summary-years'],
+    queryFn: fetchSummaryYears,
+    staleTime: 300_000,
+  })
+
+  // URL year wins; otherwise the newest register the database still holds.
+  const year = filters.year_ref ?? registerYears[0] ?? 2026
+  // Wait for the register list only when the URL did not name a year; a failed
+  // lookup must not leave the page loading forever.
+  const yearReady = filters.year_ref !== undefined || yearsFetched
+
+  const changeYear = useCallback((value: number) => {
+    setFilters(current => ({ ...current, year_ref: value, page: 1 }))
+    // Keep the choice in the URL so a reload or a shared link lands on the same
+    // register. Updating the ref first stops the drill-down effect from
+    // resetting the filters the user just set by hand.
+    const next = new URLSearchParams(searchParams)
+    next.set('year_ref', String(value))
+    lastQuery.current = next.toString()
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  // A drill-down changes the query string without remounting this route, so
+  // reading the params once on mount left Back/Forward showing the old filters.
+  useEffect(() => {
+    if (lastQuery.current === queryString) return
+    lastQuery.current = queryString
+    setUrlSeed(readUrlFilters(searchParams))
+  }, [queryString, searchParams])
+
+  useEffect(() => {
+    setFilters(urlSeed.filters)
+    setColumnFilters(urlSeed.columnFilters)
+    setUrlChips(urlSeed.chips)
+  }, [urlSeed])
 
   useEffect(() => {
     savePrefs(prefs)
   }, [prefs])
 
   const { data, isLoading } = useQuery({
-    queryKey: ['assets', filters],
-    queryFn: () => fetchAssets(filters),
+    queryKey: ['assets', filters, year],
+    queryFn: () => fetchAssets({ ...filters, year_ref: year }),
+    enabled: yearReady,
   })
 
   const { data: siteOptions } = useQuery({
     queryKey: ['site-options', year],
     queryFn: () => fetchSiteLocations(year),
     staleTime: 300000,
+    enabled: yearReady,
   })
 
   const { data: jobOptions } = useQuery({
     queryKey: ['job-options', year],
     queryFn: () => fetchJobs(undefined, year),
     staleTime: 300000,
+    enabled: yearReady,
   })
 
   const deleteMut = useMutation({
@@ -1012,13 +1057,13 @@ export default function AssetList() {
 
         <div className="flex shrink-0 items-center gap-2">
           <Link
-            to="/summary"
+            to={`/summary?year=${year}`}
             className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50"
           >
             Export
           </Link>
           <Link
-            to="/assets/new"
+            to={`/assets/new?year=${year}`}
             className="rounded bg-slate-800 px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-sm transition-colors hover:bg-slate-900"
           >
             + Add Asset
@@ -1080,11 +1125,12 @@ export default function AssetList() {
           Year
           <select
             value={year}
-            onChange={event => setFilters(current => ({ ...current, year_ref: Number(event.target.value), page: 1 }))}
+            onChange={event => changeYear(Number(event.target.value))}
             className="h-7 rounded border border-slate-300 bg-white px-1.5 text-[11.5px] text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
           >
-            <option value={2026}>2026</option>
-            <option value={2025}>2025</option>
+            {(registerYears.length ? registerYears : [year]).map(value => (
+              <option key={value} value={value}>{value}</option>
+            ))}
           </select>
         </label>
 

@@ -350,6 +350,60 @@ eq(
 )
 db2.close()
 
+print("\na blank cell keeps the stored value")
+# The workbook is the source of truth for what it states, not for what it leaves
+# empty. Five vehicles had an empty Purchase Date cell; treating that as a
+# deletion set the date to NULL and removed their forecast schedule.
+db5 = fresh_db()
+base_row = {"ax": "BLK001", "name": "Blank date", "price": 120_000_000}
+wb_base = openpyxl.load_workbook(
+    io.BytesIO(make_workbook([{**base_row, "purchase_date": "2024-03-11"}]).read()),
+    data_only=True,
+)
+plan_base = build_plan(wb_base, "base.xlsx", "5" * 64)
+apply_plan(db5, plan_base, diff_plan(db5, plan_base))
+db5.commit()
+eq("seeded purchase date", db5.query(FixedAsset).one().purchase_date, date(2024, 3, 11))
+
+wb_blank = openpyxl.load_workbook(
+    io.BytesIO(make_workbook([{**base_row, "purchase_date": None}]).read()),
+    data_only=True,
+)
+plan_blank = build_plan(wb_blank, "blank.xlsx", "6" * 64)
+preview_blank = diff_plan(db5, plan_blank)
+eq("a blank cell is not a change", preview_blank["assets"]["unchanged"], 1)
+apply_plan(db5, plan_blank, preview_blank)
+db5.commit()
+eq(
+    "the stored purchase date survives a blank cell",
+    db5.query(FixedAsset).one().purchase_date,
+    date(2024, 3, 11),
+)
+
+# A blank cell must not hide a real change in the same row either.
+wb_mixed = openpyxl.load_workbook(
+    io.BytesIO(make_workbook([
+        {**base_row, "price": 150_000_000, "purchase_date": None},
+    ]).read()),
+    data_only=True,
+)
+plan_mixed = build_plan(wb_mixed, "mixed.xlsx", "7" * 64)
+preview_mixed = diff_plan(db5, plan_mixed)
+eq("the real change is still detected", preview_mixed["assets"]["updated"], 1)
+check(
+    "purchase_date is not listed among the changed fields",
+    all(
+        "purchase_date" not in sample.get("fields", [])
+        for sample in preview_mixed["update_samples"]
+    ),
+)
+apply_plan(db5, plan_mixed, preview_mixed)
+db5.commit()
+asset_mixed = db5.query(FixedAsset).one()
+eq("the real change is written", float(asset_mixed.purchase_price), 150_000_000.0)
+eq("the blank field keeps its value while another field updates", asset_mixed.purchase_date, date(2024, 3, 11))
+db5.close()
+
 print("\nrejecting a workbook with no importable sheet")
 try:
     empty = Workbook()

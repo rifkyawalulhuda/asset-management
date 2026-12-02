@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   deleteAsset,
@@ -88,20 +88,24 @@ function Card({
 
 export default function AssetDetail() {
   const { id } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
+  // An AX number can exist in both 2025 and 2026, so the register year travels
+  // with the link; without it the API would answer with the newest year's row.
+  const yearParam = Number(searchParams.get('year')) || undefined
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [showAll, setShowAll] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const { data: asset, isPending, isError } = useQuery({
-    queryKey: ['asset', id],
-    queryFn: () => fetchAsset(id!),
+    queryKey: ['asset', id, yearParam],
+    queryFn: () => fetchAsset(id!, yearParam),
     enabled: Boolean(id),
   })
 
   const { data: neighbors } = useQuery({
-    queryKey: ['asset-neighbors', id],
-    queryFn: () => fetchAssetNeighbors(id!),
+    queryKey: ['asset-neighbors', id, yearParam],
+    queryFn: () => fetchAssetNeighbors(id!, yearParam),
     enabled: Boolean(asset),
     staleTime: 60_000,
   })
@@ -125,7 +129,7 @@ export default function AssetDetail() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['assets'] })
       qc.invalidateQueries({ queryKey: ['summary-totals'] })
-      navigate('/assets')
+      navigate(`/assets?year_ref=${asset?.year_ref ?? year}`)
     },
   })
 
@@ -134,12 +138,12 @@ export default function AssetDetail() {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
-      if (event.key === '[' && neighbors?.previous) navigate(`/assets/${neighbors.previous}`)
-      if (event.key === ']' && neighbors?.next) navigate(`/assets/${neighbors.next}`)
+      if (event.key === '[' && neighbors?.previous) navigate(`/assets/${neighbors.previous}?year=${year}`)
+      if (event.key === ']' && neighbors?.next) navigate(`/assets/${neighbors.next}?year=${year}`)
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [neighbors, navigate])
+  }, [neighbors, navigate, year])
 
   const months = useMemo(() => {
     if (!asset) return []
@@ -280,7 +284,7 @@ export default function AssetDetail() {
           <div className="flex overflow-hidden rounded border border-slate-300 bg-white">
             {neighbors?.previous ? (
               <Link
-                to={`/assets/${neighbors.previous}`}
+                to={`/assets/${neighbors.previous}?year=${year}`}
                 title="Previous asset  ["
                 aria-label="Previous asset"
                 className="flex h-7 w-7 items-center justify-center text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
@@ -299,7 +303,7 @@ export default function AssetDetail() {
             <span className="my-1 w-px bg-slate-200" />
             {neighbors?.next ? (
               <Link
-                to={`/assets/${neighbors.next}`}
+                to={`/assets/${neighbors.next}?year=${year}`}
                 title="Next asset  ]"
                 aria-label="Next asset"
                 className="flex h-7 w-7 items-center justify-center text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
@@ -332,7 +336,7 @@ export default function AssetDetail() {
             Delete
           </button>
           <Link
-            to={`/assets/${id}/edit`}
+            to={`/assets/${id}/edit?year=${year}`}
             className="inline-flex h-7 items-center rounded bg-slate-800 px-3 text-[11.5px] font-semibold text-white shadow-sm transition-colors hover:bg-slate-900"
           >
             Edit

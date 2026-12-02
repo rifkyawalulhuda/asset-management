@@ -7,8 +7,8 @@ export const fetchAssets = async (filters: AssetFilters = {}): Promise<FixedAsse
   return data
 }
 
-export const fetchAsset = async (key: string): Promise<FixedAsset> => {
-  const { data } = await api.get(`/assets/${key}`)
+export const fetchAsset = async (key: string, year_ref?: number): Promise<FixedAsset> => {
+  const { data } = await api.get(`/assets/${key}`, { params: year_ref ? { year_ref } : {} })
   return data
 }
 
@@ -17,8 +17,14 @@ export const createAsset = async (payload: Partial<FixedAsset>): Promise<FixedAs
   return data
 }
 
-export const updateAsset = async (key: string, payload: Partial<FixedAsset>): Promise<FixedAsset> => {
-  const { data } = await api.put(`/assets/${key}`, payload)
+export const updateAsset = async (
+  key: string,
+  payload: Partial<FixedAsset>,
+  year_ref?: number,
+): Promise<FixedAsset> => {
+  const { data } = await api.put(`/assets/${key}`, payload, {
+    params: year_ref ? { year_ref } : {},
+  })
   return data
 }
 
@@ -39,8 +45,10 @@ export const fetchAssetMeta = async (year_ref?: number) => {
 }
 
 /** Previous and next asset in the same fiscal year. */
-export const fetchAssetNeighbors = async (key: string) => {
-  const { data } = await api.get(`/assets/${key}/neighbors`)
+export const fetchAssetNeighbors = async (key: string, year_ref?: number) => {
+  const { data } = await api.get(`/assets/${key}/neighbors`, {
+    params: year_ref ? { year_ref } : {},
+  })
   return data as { previous: string | null; next: string | null }
 }
 
@@ -160,6 +168,8 @@ export type ImportPreview = {
   deactivate_samples: ImportSample[]
   reactivate_samples: ImportSample[]
   warnings: string[]
+  /** Total 2026 expense of every asset about to be deactivated (not just the samples). */
+  deactivation_impact: number
   elapsed_ms: number
   applied?: boolean
 }

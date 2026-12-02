@@ -89,7 +89,11 @@ def summarise_by(db: Session, group_col, year_ref: int, site_location: Optional[
             func.sum(FixedAsset.net_book_value_curr).label("nbv_total"),
             func.count(FixedAsset.id).label("count"),
         )
-        .join(dep_sub, dep_sub.c.asset_id == FixedAsset.id)
+        # Outer join on purpose: /summary/totals counts every active asset, so an
+        # asset whose monthly rows are missing must still appear in the breakdown.
+        # An inner join dropped it from by-group/by-category while the totals card
+        # kept counting it, and the two panels then disagreed.
+        .outerjoin(dep_sub, dep_sub.c.asset_id == FixedAsset.id)
         .filter(FixedAsset.year_ref == year_ref, FixedAsset.is_active.is_(True))
     )
     if site_location:
@@ -120,7 +124,7 @@ def summary_by_group(
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
     """Returns yearly depreciation subtotals per group_name."""
-    return summarise_by(db, FixedAsset.group_name, year_ref, site_location, null_key="Unknown")
+    return summarise_by(db, FixedAsset.group_name, year_ref, site_location)
 
 
 @router.get("/by-category")

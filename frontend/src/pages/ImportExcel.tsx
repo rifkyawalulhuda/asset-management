@@ -169,7 +169,7 @@ export default function ImportExcel() {
     selectFile(event.dataTransfer.files[0])
   }
 
-  const deactivateImpact = preview?.deactivate_samples.reduce((sum, row) => sum + (row.dep_expense ?? 0), 0) ?? 0
+  const deactivateImpact = preview?.deactivation_impact ?? 0
 
   return (
     <div className="max-w-3xl">
@@ -301,7 +301,7 @@ export default function ImportExcel() {
             <span className="font-medium text-slate-800">{preview.approvals.updated}</span> diperbarui
             {preview.assets.deactivated > 0 && (
               <>
-                {' · '}dampak deaktivasi ke beban 2026: <span className="tabular font-medium text-rose-600">−{idrCell(deactivateImpact)}</span>
+                {' · '}dampak deaktivasi ke beban {preview.years[0] ?? ''}: <span className="tabular font-medium text-rose-600">−{idrCell(deactivateImpact)}</span>
               </>
             )}
           </div>

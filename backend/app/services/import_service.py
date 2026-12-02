@@ -40,6 +40,14 @@ APP_OWNED_FIELDS = {"category"}
 # report hundreds of changes on every import, none of them actionable.
 IGNORED_IN_DIFF = {"no", "category", *NORMALISED_FIELDS}
 
+# A blank cell normally means "not recorded in this file", so the stored value
+# survives. These two are the exception: they are the opening balance of a
+# schedule, and the workbook blanks them when depreciation restarts (the same row
+# then reports 0 accumulated months). Keeping the old balance there would add a
+# previous year's depreciation on top of a schedule that starts from zero, so they
+# follow the file and the normaliser derives them from the accumulated months.
+BLANK_CLEARS = {"acc_depreciation_prev", "dep_period_acc_prev_year"}
+
 
 class ImportRejected(Exception):
     """The workbook is not something this application can import."""
@@ -122,10 +130,26 @@ def _decimal_equal(left, right) -> bool:
     return Decimal(str(left)) == Decimal(str(right))
 
 
+def _is_blank(value) -> bool:
+    """A blank workbook cell means "not recorded", not "clear this field".
+
+    The file is the source of truth for what it states, not for what it omits.
+    Treating an empty cell as a deletion wiped the stored purchase date on five
+    vehicles whose cells happened to be empty, which then removed their forecast
+    schedule. A field is only cleared when someone edits it in the application.
+    """
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
 def _changed_fields(asset: FixedAsset, data: dict) -> List[str]:
     changed = []
     for key, value in data.items():
         if key in IGNORED_IN_DIFF:
+            continue
+        if _is_blank(value):
+            # Blank is a change only where the file is allowed to reset the field.
+            if key in BLANK_CLEARS and getattr(asset, key, None) is not None:
+                changed.append(key)
             continue
         current = getattr(asset, key, None)
         if isinstance(value, Decimal) or isinstance(current, Decimal):
@@ -145,6 +169,10 @@ def diff_plan(db: Session, plan: Plan) -> Dict[str, Any]:
         "years": plan.years,
         "assets": {"created": 0, "updated": 0, "unchanged": 0, "deactivated": 0, "reactivated": 0},
         "approvals": {"created": 0, "updated": 0},
+        # Total 2026 expense carried by every asset about to be deactivated. The
+        # sample list below is capped at 50 rows, so it cannot be summed in the
+        # browser: doing that reported the impact of 50 assets, not all of them.
+        "deactivation_impact": 0.0,
         "create_samples": [],
         "update_samples": [],
         "deactivate_samples": [],
@@ -225,6 +253,9 @@ def diff_plan(db: Session, plan: Plan) -> Dict[str, Any]:
                 uncovered += 1
                 continue
             summary["assets"]["deactivated"] += 1
+            summary["deactivation_impact"] += (
+                float(asset.dep_expense_current) if asset.dep_expense_current else 0.0
+            )
             if len(summary["deactivate_samples"]) < 50:
                 summary["deactivate_samples"].append({
                     "ax": asset.fixed_asset_number_ax,
@@ -354,6 +385,14 @@ def apply_plan(db: Session, plan: Plan, summary: Dict[str, Any], elapsed_ms: int
                 changed = _changed_fields(asset, data)
                 for key, value in data.items():
                     if key in APP_OWNED_FIELDS:
+                        continue
+                    # A blank cell is "not recorded in this file", so the stored
+                    # value survives. Creation above still takes the blanks as-is.
+                    # The opening balance of a schedule is the exception: the
+                    # workbook blanks it when depreciation restarts.
+                    if _is_blank(value):
+                        if key in BLANK_CLEARS:
+                            setattr(asset, key, None)
                         continue
                     setattr(asset, key, value)
                 if changed:

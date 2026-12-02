@@ -1,4 +1,5 @@
 import io
+import logging
 import time
 
 import openpyxl
@@ -17,13 +18,23 @@ from app.services.import_service import (
 
 router = APIRouter(prefix="/import", tags=["import"])
 
+logger = logging.getLogger(__name__)
+
 MAX_UPLOAD_MB = 40
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
 
 def _load(file: UploadFile, contents: bytes):
-    if not file.filename or not file.filename.lower().endswith((".xlsx", ".xls")):
-        raise HTTPException(status_code=400, detail="File must be .xlsx or .xls")
+    name = (file.filename or "").lower()
+    if name.endswith(".xls"):
+        # openpyxl cannot read the legacy BIFF format, so accepting the extension
+        # only produced a confusing "could not read" error later on.
+        raise HTTPException(
+            status_code=400,
+            detail="Legacy .xls files are not supported. Save the workbook as .xlsx and upload it again.",
+        )
+    if not name.endswith(".xlsx"):
+        raise HTTPException(status_code=400, detail="File must be .xlsx")
     size = file.size if file.size is not None else len(contents)
     if size > MAX_UPLOAD_BYTES:
         raise HTTPException(
@@ -91,9 +102,12 @@ def import_excel(
     try:
         run = apply_plan(db, plan, summary, elapsed_ms=round((time.perf_counter() - started) * 1000))
         db.commit()
-    except Exception as exc:
+    except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Import failed, nothing was written: {exc}")
+        # The raw exception names tables, columns and file paths. Log it where an
+        # operator can read it and give the client something safe.
+        logger.exception("Excel import failed; nothing was written")
+        raise HTTPException(status_code=500, detail="Import failed, nothing was written.")
 
     total_assets = run.assets_created + run.assets_updated
     message = (

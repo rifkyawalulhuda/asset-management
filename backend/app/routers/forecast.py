@@ -76,8 +76,13 @@ def calc_planned_forecast(asset: PlannedAsset, forecast_year: int) -> Optional[D
         return None
 
     # A planned purchase is known to the month, so the first of that month is
-    # used as the start date.
-    purchase_date = date(asset.planned_purchase_year, asset.planned_purchase_month, 1)
+    # used as the start date. The month can be out of range on a row that was
+    # edited straight in the database, so it is validated here rather than
+    # letting date() raise and take the whole report down.
+    month = asset.planned_purchase_month
+    if not month or not 1 <= month <= 12 or not asset.planned_purchase_year:
+        return None
+    purchase_date = date(asset.planned_purchase_year, month, 1)
     schedule = build_schedule(
         asset.purchase_price,
         asset.depreciation_period_total,
@@ -337,7 +342,9 @@ def forecast_by_group(
             if key not in result:
                 result[key] = {"yearly_depreciation": 0.0, "purchase_price": 0.0,
                                "acc_depreciation": 0.0, "net_book_value": 0.0, "count": 0,
-                               "planned_yearly": 0.0, "planned_count": 0}
+                               "planned_yearly": 0.0, "planned_count": 0,
+                               "planned_purchase_price": 0.0, "planned_acc_depreciation": 0.0,
+                               "planned_net_book_value": 0.0}
             result[key]["planned_yearly"] += fc["dep_expense_current"]
             result[key]["planned_count"] += 1
             result[key]["planned_purchase_price"] += fc["purchase_price"]
@@ -385,7 +392,9 @@ def forecast_by_category(
             if key not in result:
                 result[key] = {"yearly_depreciation": 0.0, "purchase_price": 0.0,
                                "acc_depreciation": 0.0, "net_book_value": 0.0, "count": 0,
-                               "planned_yearly": 0.0, "planned_count": 0}
+                               "planned_yearly": 0.0, "planned_count": 0,
+                               "planned_purchase_price": 0.0, "planned_acc_depreciation": 0.0,
+                               "planned_net_book_value": 0.0}
             result[key]["planned_yearly"] += fc["dep_expense_current"]
             result[key]["planned_count"] += 1
             result[key]["planned_purchase_price"] += fc["purchase_price"]

@@ -1,7 +1,7 @@
 from typing import Optional, List, Union
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 
 from app.database import get_db
 from app.models.fixed_asset import FixedAsset
@@ -43,16 +43,24 @@ def apply_text_filter(query, column, raw: str):
     return query.filter(or_(*conditions))
 
 
-def get_asset_by_key(key: str, db: Session) -> FixedAsset:
+def get_asset_by_key(key: str, db: Session, year_ref: Optional[int] = None) -> FixedAsset:
     """Lookup asset by fixed_asset_number_ax (e.g. BLD000048).
-    Falls back to integer id for assets without an AX number."""
-    # Try fixed_asset_number_ax first
-    asset = (
+    Falls back to integer id for assets without an AX number.
+
+    An AX number can exist in more than one year's register (224 of them do:
+    2025 and 2026), so the lookup must not be left to whatever row the database
+    returns first. The requested year wins; without one the newest year is used,
+    which is the register the application works in.
+    """
+    query = (
         db.query(FixedAsset)
         .options(joinedload(FixedAsset.depreciation_monthly))
         .filter(FixedAsset.fixed_asset_number_ax == key)
-        .first()
     )
+    if year_ref:
+        asset = query.filter(FixedAsset.year_ref == year_ref).first()
+    else:
+        asset = query.order_by(FixedAsset.year_ref.desc()).first()
     if asset:
         return asset
     # Fallback: try integer id
@@ -100,13 +108,13 @@ def asset_meta(
 
 
 @router.get("/{asset_key}/neighbors")
-def asset_neighbors(asset_key: str, db: Session = Depends(get_db)):
+def asset_neighbors(asset_key: str, year_ref: Optional[int] = None, db: Session = Depends(get_db)):
     """Previous and next asset in the same fiscal year, ordered by sheet row.
 
     Powers the detail page's prev/next navigation without pulling the whole
     register down to the browser.
     """
-    asset = get_asset_by_key(asset_key, db)
+    asset = get_asset_by_key(asset_key, db, year_ref)
     base = db.query(FixedAsset.id, FixedAsset.fixed_asset_number_ax).filter(
         FixedAsset.year_ref == asset.year_ref,
         FixedAsset.is_active.is_(True),
@@ -117,16 +125,16 @@ def asset_neighbors(asset_key: str, db: Session = Depends(get_db)):
             return None
         return row.fixed_asset_number_ax or str(row.id)
 
-    previous = (
-        base.filter(FixedAsset.no < asset.no).order_by(FixedAsset.no.desc()).first()
-        if asset.no is not None
-        else None
-    )
-    following = (
-        base.filter(FixedAsset.no > asset.no).order_by(FixedAsset.no.asc()).first()
-        if asset.no is not None
-        else None
-    )
+    if asset.no is not None:
+        previous = base.filter(FixedAsset.no < asset.no).order_by(FixedAsset.no.desc()).first()
+        following = base.filter(FixedAsset.no > asset.no).order_by(FixedAsset.no.asc()).first()
+    else:
+        # Some rows carry no sheet number (the workbook's No. column can be a
+        # broken #REF! formula). Ordering by no would leave those assets with no
+        # neighbours at all, so fall back to insertion order for them.
+        previous = base.filter(FixedAsset.id < asset.id).order_by(FixedAsset.id.desc()).first()
+        following = base.filter(FixedAsset.id > asset.id).order_by(FixedAsset.id.asc()).first()
+
     return {"previous": key_of(previous), "next": key_of(following)}
 
 
@@ -144,6 +152,11 @@ def list_assets(
     db: Session = Depends(get_db),
 ):
     query = db.query(FixedAsset).options(joinedload(FixedAsset.depreciation_monthly))
+
+    # An AX number can exist in more than one year, so an unqualified listing
+    # would return the same asset twice. Default to the newest register.
+    if year_ref is None:
+        year_ref = db.query(func.max(FixedAsset.year_ref)).scalar()
 
     if not include_inactive:
         query = query.filter(FixedAsset.is_active.is_(True))
@@ -191,15 +204,42 @@ def create_asset(payload: FixedAssetCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/{asset_key}", response_model=FixedAssetResponse)
-def get_asset(asset_key: str, db: Session = Depends(get_db)):
-    return get_asset_by_key(asset_key, db)
+def get_asset(asset_key: str, year_ref: Optional[int] = None, db: Session = Depends(get_db)):
+    return get_asset_by_key(asset_key, db, year_ref)
 
 
 @router.put("/{asset_key}", response_model=FixedAssetResponse)
-def update_asset(asset_key: str, payload: FixedAssetUpdate, db: Session = Depends(get_db)):
-    asset = get_asset_by_key(asset_key, db)
+def update_asset(
+    asset_key: str,
+    payload: FixedAssetUpdate,
+    year_ref: Optional[int] = None,
+    db: Session = Depends(get_db),
+):
+    asset = get_asset_by_key(asset_key, db, year_ref)
 
     update_data = payload.model_dump(exclude_unset=True)
+
+    # uq_ax_year_ref would otherwise surface as an unhandled IntegrityError, which
+    # the client sees as a bare 500. Moving an asset to another year is checked
+    # too: the same AX number legitimately exists in more than one year.
+    target_ax = update_data.get("fixed_asset_number_ax", asset.fixed_asset_number_ax)
+    target_year = update_data.get("year_ref", asset.year_ref)
+    moved = target_ax != asset.fixed_asset_number_ax or target_year != asset.year_ref
+    if target_ax and moved:
+        clash = (
+            db.query(FixedAsset)
+            .filter(
+                FixedAsset.fixed_asset_number_ax == target_ax,
+                FixedAsset.year_ref == target_year,
+                FixedAsset.id != asset.id,
+            )
+            .first()
+        )
+        if clash:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Asset no '{target_ax}' already exists for {target_year}",
+            )
 
     # Recalculating is only correct when an input the schedule depends on actually
     # changed. Saving an edit that touched nothing but, say, Category used to
@@ -225,6 +265,18 @@ def update_asset(asset_key: str, payload: FixedAssetUpdate, db: Session = Depend
 @router.delete("/{asset_key}", status_code=204)
 def delete_asset(asset_key: str, db: Session = Depends(get_db)):
     asset = get_asset_by_key(asset_key, db)
+    # The acquisition/disposal relationship has no cascade, so deleting the asset
+    # would silently blank asset_id on its movement records instead of raising.
+    # Refusing keeps the history attached; an asset that was disposed of should be
+    # deactivated (is_active=false), not deleted.
+    if asset.acquisitions:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Asset '{asset_key}' has {len(asset.acquisitions)} acquisition/disposal "
+                "record(s). Deactivate it instead of deleting it."
+            ),
+        )
     db.delete(asset)
     db.commit()
 
@@ -235,7 +287,9 @@ def get_asset_depreciation(
     year: Optional[int] = None,
     db: Session = Depends(get_db),
 ):
-    asset = get_asset_by_key(asset_key, db)
+    # `year` names the register the caller means, and its schedule rows are
+    # attached to that register row — not to the newest one with the same AX.
+    asset = get_asset_by_key(asset_key, db, year)
 
     query = db.query(DepreciationMonthly).filter(DepreciationMonthly.asset_id == asset.id)
     if year:
